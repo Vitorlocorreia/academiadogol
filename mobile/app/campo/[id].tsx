@@ -38,8 +38,12 @@ function generateNext14Days() {
 function generateTimeSlots(openTime: string, closeTime: string): string[] {
   const [oh, om] = openTime.split(':').map(Number)
   const [ch, cm] = closeTime.split(':').map(Number)
-  const startMin = oh * 60 + om
-  const endMin = ch === 0 && cm === 0 ? 24 * 60 : ch * 60 + cm
+  const startMin = (oh || 0) * 60 + (om || 0)
+  let endMin = (ch || 0) * 60 + (cm || 0)
+  // Se o fechamento for meia-noite ou madrugada (ex: 00:00 ou 00:30), gera até 24:00
+  if (endMin <= startMin) {
+    endMin = 24 * 60
+  }
   const slots: string[] = []
   for (let m = startMin; m <= endMin; m += 30) {
     const hh = String(Math.floor(m / 60)).padStart(2, '0')
@@ -47,6 +51,11 @@ function generateTimeSlots(openTime: string, closeTime: string): string[] {
     slots.push(`${hh}:${mm}`)
   }
   return slots
+}
+
+function displayTime(slot: string | null | undefined): string {
+  if (!slot) return ''
+  return slot === '24:00' ? '00:00' : slot
 }
 
 function toMins(time: string): number {
@@ -65,9 +74,9 @@ function isRangeAvailable(
   end: string,
   occupied: Array<{ start_time: string; end_time: string }>
 ): boolean {
-  const normEnd = end === '00:00' ? '24:00' : end
+  const normEnd = end === '00:00' || end === '24:00' ? '24:00' : end
   return !occupied.some((occ) => {
-    const occEnd = occ.end_time === '00:00' ? '24:00' : occ.end_time
+    const occEnd = occ.end_time === '00:00' || occ.end_time === '24:00' ? '24:00' : occ.end_time
     return start < occEnd && normEnd > occ.start_time
   })
 }
@@ -260,7 +269,7 @@ export default function FieldDetailScreen() {
         fieldId: field.id,
         fieldName: field.name,
         date: selectedDate,
-        startTime: startSlot,
+        startTime: displayTime(startSlot),
         durationMinutes: String(duration),
         bookingType: isFesta ? 'festa' : 'jogo',
         packageName:
@@ -414,8 +423,8 @@ export default function FieldDetailScreen() {
                 ? `Toque no horário de INÍCIO (${selectedFestaPkg.name}) ou escolha livremente.`
                 : '1º Passo: Toque no horário de INÍCIO desejado'
               : !endSlot
-              ? `2º Passo: Agora toque no horário de FIM (após ${startSlot})`
-              : `Período selecionado: ${startSlot} → ${endSlot} (${duration} min)`}
+              ? `2º Passo: Agora toque no horário de FIM (após ${displayTime(startSlot)})`
+              : `Período selecionado: ${displayTime(startSlot)} → ${displayTime(endSlot)} (${duration} min)`}
           </Text>
 
           {loadingSlots ? (
@@ -425,7 +434,9 @@ export default function FieldDetailScreen() {
               {allSlots.map((slot, idx) => {
                 const isLastSlot = idx === allSlots.length - 1
                 const isOccupied = occupied.some(
-                  (occ) => occ.start_time <= slot && (occ.end_time === '00:00' ? '24:00' : occ.end_time) > slot
+                  (occ) =>
+                    occ.start_time <= slot &&
+                    (occ.end_time === '00:00' || occ.end_time === '24:00' ? '24:00' : occ.end_time) > slot
                 )
                 const isPast = isPastSlotToday(slot)
                 const canBeEndSlot = Boolean(
@@ -469,7 +480,7 @@ export default function FieldDetailScreen() {
                         (isStart || isEnd) && styles.slotTextActive,
                       ]}
                     >
-                      {slot}
+                      {displayTime(slot)}
                     </Text>
                     {isStart && <Text style={styles.slotBadgeTag}>início</Text>}
                     {isEnd && <Text style={styles.slotBadgeTag}>fim</Text>}
@@ -499,7 +510,7 @@ export default function FieldDetailScreen() {
           onPress={handleProceed}
         >
           <Text style={styles.continueBtnText}>
-            {selectionValid ? `Reservar ${startSlot}→${endSlot}` : 'Escolha o período'}
+            {selectionValid ? `Reservar ${displayTime(startSlot)}→${displayTime(endSlot)}` : 'Escolha o período'}
           </Text>
           <Ionicons name="arrow-forward" size={16} color={COLORS.white} />
         </TouchableOpacity>
